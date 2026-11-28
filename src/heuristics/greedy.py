@@ -85,7 +85,7 @@ def write_solution(path, blocks):
             f.write(f"{a} {b}\n")
 
 if __name__ == "__main__":
-    inst = Instance(sys.argv[1])
+    inst = Instance.from_path(sys.argv[1])
     sol = construct(inst)
     if sol is None:
         print("No solution found.")

@@ -16,7 +16,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
 
-    inst = Instance(args.input)
+    inst = Instance.from_path(args.input)
     start = time.time()
     if args.algo == "greedy":
         sol = construct(inst)

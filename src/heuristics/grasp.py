@@ -24,7 +24,7 @@ def grasp(inst, alpha, max_iters, time_limit, seed=None):
     return best
 
 if __name__ == "__main__":
-    inst = Instance(sys.argv[1])
+    inst = Instance.from_path(sys.argv[1])
     alpha = float(sys.argv[3])
     iters = int(sys.argv[4])
     sol = grasp(inst, alpha, iters, time_limit=60, seed=1)

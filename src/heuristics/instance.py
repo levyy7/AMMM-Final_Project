@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 
 def parse_input_file(filepath):
     with open(filepath, 'r') as f:
@@ -33,14 +34,30 @@ def parse_input_file(filepath):
         e_list
     )
 
+@dataclass(frozen=True)
 class Instance:
-    def __init__(self, path):
-        self.N, self.L, self.U, self.T, self.P, self.E = parse_input_file(path)
-        self.preP = [0] * (self.N + 1)
-        self.preE = [0] * (self.N + 1)
+    N: int
+    L: int
+    U: int
+    T: int
+    P: list
+    E: list
+    preP: list = field(init=False)
+    preE: list = field(init=False)
+
+    def __post_init__(self):
+        preP = [0] * (self.N + 1)
+        preE = [0] * (self.N + 1)
         for i in range(1, self.N + 1):
-            self.preP[i] = self.preP[i - 1] + self.P[i - 1]
-            self.preE[i] = self.preE[i - 1] + self.E[i - 1]
+            preP[i] = preP[i - 1] + self.P[i - 1]
+            preE[i] = preE[i - 1] + self.E[i - 1]
+        object.__setattr__(self, 'preP', preP)
+        object.__setattr__(self, 'preE', preE)
+
+    @classmethod
+    def from_path(cls, path):
+        N, L, U, T, P, E = parse_input_file(path)
+        return cls(N, L, U, T, P, E)
 
     def profit(self, a, b):
         return self.preP[b] - self.preP[a - 1]
@@ -57,7 +74,7 @@ class Instance:
         return result
 
 if __name__ == "__main__":
-    inst = Instance("data/project.1.dat")
+    inst = Instance.from_path("data/project.1.dat")
     print(inst.N, inst.L, inst.U, inst.T)
     print(inst.P)
     print(inst.profit(1,4), inst.energy(1,4))

@@ -1,5 +1,5 @@
 import sys
-from instance import Instance
+from heuristics.instance import Instance
 import random
 
 INF = float("inf")

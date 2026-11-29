@@ -1,9 +1,9 @@
 import sys
 import random
 import time
-from instance import Instance
-from greedy import construct, write_solution
-from local_search import local_search, total
+from heuristics.instance import Instance
+from heuristics.greedy import construct, write_solution
+from heuristics.local_search import local_search, total
 
 def grasp(inst, alpha, max_iters, time_limit, seed=None):
     random.seed(seed)

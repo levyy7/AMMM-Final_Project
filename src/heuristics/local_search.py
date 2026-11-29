@@ -1,6 +1,6 @@
 import sys
-from instance import Instance
-from greedy import construct, write_solution
+from heuristics.instance import Instance
+from heuristics.greedy import construct, write_solution
 
 def total(inst, blocks):
     e = sum(inst.energy(a, b) for (a, b) in blocks)

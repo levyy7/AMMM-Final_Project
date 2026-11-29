@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from heuristics.grasp import Instance
+from instance.instance import Instance
 
 DEFAULT_MODEL = Path(__file__).resolve().parent / "model.mod"
 

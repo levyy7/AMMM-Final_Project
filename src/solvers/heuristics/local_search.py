@@ -1,7 +1,7 @@
 import sys
 
-from heuristics.greedy import construct, write_solution
-from heuristics.instance import Instance
+from instance.instance import Instance
+from solvers.heuristics.greedy import construct, write_solution
 
 
 def total(inst, blocks):

@@ -3,11 +3,11 @@ import sys
 import time
 from pathlib import Path
 
-from cplex.solver import DEFAULT_MODEL, solve_cplex
-from heuristics.grasp import grasp
-from heuristics.greedy import construct, write_solution
-from heuristics.instance import Instance
-from heuristics.local_search import local_search, total
+from solvers.cplex.solver import DEFAULT_MODEL, solve_cplex
+from solvers.heuristics.grasp import grasp
+from solvers.heuristics.greedy import construct, write_solution
+from solvers.heuristics.local_search import local_search, total
+from instance.instance import Instance
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

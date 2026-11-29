@@ -1,9 +1,11 @@
-import sys
 import random
+import sys
 import time
-from heuristics.instance import Instance
+
 from heuristics.greedy import construct, write_solution
+from heuristics.instance import Instance
 from heuristics.local_search import local_search, total
+
 
 def grasp(inst, alpha, max_iters, time_limit, seed=None):
     random.seed(seed)
@@ -13,15 +15,16 @@ def grasp(inst, alpha, max_iters, time_limit, seed=None):
     for it in range(max_iters):
         if time.time() - start > time_limit:
             break
-        sol = construct(inst, alpha)              
+        sol = construct(inst, alpha)
         if sol is None:
             continue
-        sol = local_search(inst, sol)             
+        sol = local_search(inst, sol)
         e, _ = total(inst, sol)
-        if e < best_energy:                        
+        if e < best_energy:
             best = sol
             best_energy = e
     return best
+
 
 if __name__ == "__main__":
     inst = Instance.from_path(sys.argv[1])

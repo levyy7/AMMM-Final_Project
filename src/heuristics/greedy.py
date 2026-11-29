@@ -1,14 +1,17 @@
-import sys
-from heuristics.instance import Instance
 import random
+import sys
+
+from heuristics.instance import Instance
 
 INF = float("inf")
 
+
 def compatible(a, b, blocks):
-    for (x, y) in blocks:
+    for x, y in blocks:
         if a <= y + 1 and x <= b + 1:
             return False
     return True
+
 
 def cost(inst, a, b, need):
     p = inst.profit(a, b)
@@ -16,18 +19,20 @@ def cost(inst, a, b, need):
         return INF
     return inst.energy(a, b) / min(p, need)
 
+
 def evaluate_candidate(inst, cands, blocks, need):
     result = []
-    for (a, b) in cands:
+    for a, b in cands:
         if compatible(a, b, blocks):
             q = cost(inst, a, b, need)
             if q < INF:
                 result.append((q, a, b))
     return result
 
+
 def free_profit(inst, blocks):
     free = [True] * (inst.N + 1)
-    for (x, y) in blocks:
+    for x, y in blocks:
         for i in range(max(x - 1, 1), min(y + 1, inst.N) + 1):
             free[i] = False
 
@@ -43,9 +48,10 @@ def free_profit(inst, blocks):
                 total += run_sum
             run_len = 0
             run_sum = 0
-    if run_len >= inst.L:          
+    if run_len >= inst.L:
         total += run_sum
     return total
+
 
 def construct(inst, alpha=0.0):
     cands = inst.candidates()
@@ -68,8 +74,11 @@ def construct(inst, alpha=0.0):
             order = rcl + evaluated
 
         chosen = None
-        for (q, a, b) in order:
-            if profit + inst.profit(a, b) + free_profit(inst, blocks + [(a, b)]) >= inst.T:
+        for q, a, b in order:
+            if (
+                profit + inst.profit(a, b) + free_profit(inst, blocks + [(a, b)])
+                >= inst.T
+            ):
                 chosen = (q, a, b)
                 break
         if chosen is None:
@@ -79,10 +88,12 @@ def construct(inst, alpha=0.0):
         profit += inst.profit(a, b)
     return sorted(blocks)
 
+
 def write_solution(path, blocks):
     with open(path, "w") as f:
-        for (a, b) in blocks:
+        for a, b in blocks:
             f.write(f"{a} {b}\n")
+
 
 if __name__ == "__main__":
     inst = Instance.from_path(sys.argv[1])

@@ -1,11 +1,14 @@
 import sys
-from heuristics.instance import Instance
+
 from heuristics.greedy import construct, write_solution
+from heuristics.instance import Instance
+
 
 def total(inst, blocks):
     e = sum(inst.energy(a, b) for (a, b) in blocks)
     p = sum(inst.profit(a, b) for (a, b) in blocks)
     return e, p
+
 
 def best_in_gap(inst, lo, hi, base_profit):
     best = None
@@ -18,6 +21,7 @@ def best_in_gap(inst, lo, hi, base_profit):
                     best = (e, a, b)
     return best
 
+
 def local_search(inst, blocks):
     blocks = sorted(blocks)
     energy, profit = total(inst, blocks)
@@ -29,11 +33,11 @@ def local_search(inst, blocks):
         K = len(blocks)
 
         for i in range(K):
-            for j in (i, i + 1):          
+            for j in (i, i + 1):
                 if j >= K:
                     continue
-                removed = blocks[i:j + 1]
-                kept = blocks[:i] + blocks[j + 1:]
+                removed = blocks[i : j + 1]
+                kept = blocks[:i] + blocks[j + 1 :]
                 e_rem, p_rem = total(inst, removed)
                 e_kept = energy - e_rem
                 p_kept = profit - p_rem
@@ -50,11 +54,12 @@ def local_search(inst, blocks):
                     best_energy = e_kept + cand[0]
                     best_blocks = sorted(kept + [(cand[1], cand[2])])
 
-        if best_blocks is not None:        
+        if best_blocks is not None:
             blocks = best_blocks
             energy, profit = total(inst, blocks)
-            improved = True                
+            improved = True
     return blocks
+
 
 if __name__ == "__main__":
     inst = Instance.from_path(sys.argv[1])

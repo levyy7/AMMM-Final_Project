@@ -79,7 +79,7 @@ class Instance:
 
 
 if __name__ == "__main__":
-    inst = Instance.from_path("data/project.1.dat")
+    inst = Instance.from_path("data/sample/project.1.dat")
     print(inst.N, inst.L, inst.U, inst.T)
     print(inst.P)
     print(inst.profit(1, 4), inst.energy(1, 4))

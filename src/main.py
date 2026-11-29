@@ -3,11 +3,11 @@ import sys
 import time
 from pathlib import Path
 
+from instance.instance import Instance
 from solvers.cplex.solver import DEFAULT_MODEL, solve_cplex
 from solvers.heuristics.grasp import grasp
 from solvers.heuristics.greedy import construct, write_solution
 from solvers.heuristics.local_search import local_search, total
-from instance.instance import Instance
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -16,7 +16,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--algo", choices=["greedy", "ls", "grasp", "cplex"], required=True
     )
-    parser.add_argument("--alpha", type=float, default=0.3)
+    parser.add_argument("--alpha", type=float, default=1.0)
     parser.add_argument("--iters", type=int, default=100)
     parser.add_argument("--time", type=float, default=60)
     parser.add_argument("--seed", type=int, default=1)

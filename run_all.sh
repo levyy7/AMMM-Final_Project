@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Usage: ./run_all.sh [data_dir]      (default data_dir: ./data)
-# Optional: MODEL=path/to/model.mod ./run_all.sh data/
+# Usage: ./run_all.sh [data_dir]      (default data_dir: ./data/sample)
+# Optional: MODEL=path/to/model.mod ./run_all.sh data/sample
 
 set -u
 
 MODEL="${MODEL:-src/solvers/cplex/model.mod}"
 CHECKER="src/checker.py"
-DATA_DIR="${1:-data}"
+DATA_DIR="${1:-data/sample}"
 OUT_DIR="output"
 
 if ! command -v oplrun >/dev/null 2>&1; then

@@ -68,6 +68,15 @@ class Instance:
                 result.append((a, b))
         return result
 
+    def to_dat(self, path):
+        with open(path, "w") as f:
+            f.write(f"N = {self.N};\n")
+            f.write(f"L = {self.L};\n")
+            f.write(f"U = {self.U};\n")
+            f.write(f"T = {self.T};\n")
+            f.write(f"P = [{' '.join(map(str, self.P))}];\n")
+            f.write(f"E = [{' '.join(map(str, self.E))}];\n")
+
 
 if __name__ == "__main__":
     inst = Instance.from_path("data/project.1.dat")

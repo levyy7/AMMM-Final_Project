@@ -1,36 +1,13 @@
 import argparse
-import re
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
+from cplex.solver import DEFAULT_MODEL, solve_cplex
 from heuristics.grasp import grasp
 from heuristics.greedy import construct, write_solution
 from heuristics.instance import Instance
 from heuristics.local_search import local_search, total
-
-DEFAULT_MODEL = Path(__file__).resolve().parent / "cplex" / "model.mod"
-
-
-def solve_cplex(input_path, model_path):
-    if shutil.which("oplrun") is None:
-        raise RuntimeError("oplrun not found in PATH")
-    result = subprocess.run(
-        ["oplrun", str(model_path), str(input_path)],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"oplrun failed:\n{result.stdout}{result.stderr}")
-    blocks = []
-    for line in result.stdout.replace("\r", "").splitlines():
-        match = re.fullmatch(r"(\d+) (\d+)", line)
-        if match:
-            blocks.append((int(match[1]), int(match[2])))
-    return sorted(blocks) if blocks else None
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -61,7 +38,7 @@ if __name__ == "__main__":
             if sol is not None:
                 sol = local_search(inst, sol)
         elif args.algo == "cplex":
-            sol = solve_cplex(args.input, args.model)
+            sol = solve_cplex(inst, args.model)
         else:
             sol = grasp(inst, args.alpha, args.iters, args.time, args.seed)
     except RuntimeError as err:

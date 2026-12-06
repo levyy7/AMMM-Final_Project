@@ -18,7 +18,9 @@ if __name__ == "__main__":
     )
     # tune_alpha.py: every alpha from ~0.2 to 1.0 performs the same; 0.5 sits in the
     # middle of that range, while the RCL still follows the greedy cost
-    parser.add_argument("--alpha", type=float, default=0.5)
+    parser.add_argument(
+        "--alpha", type=float, default=0.25
+    )  # Best alpha found in tune_alpha.py
     parser.add_argument("--iters", type=int, default=100)
     parser.add_argument("--time", type=float, default=60)
     parser.add_argument("--seed", type=int, default=1)

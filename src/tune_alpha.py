@@ -23,6 +23,7 @@ import statistics
 import time
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 
 from instance.instance import Instance
@@ -166,8 +167,26 @@ if __name__ == "__main__":
     tasks = [
         (f, a, args.iters, args.time, s) for a in alphas for s in seeds for f in files
     ]
+    print(
+        f"running {len(tasks)} runs ({len(files)} instances x {len(alphas)} alphas "
+        f"x {len(seeds)} seeds) on {args.jobs} jobs"
+    )
+    results = []
+    start = time.time()
+    step = max(1, len(tasks) // 20)
     with ProcessPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(run_grasp, tasks, chunksize=4))
+        for r in pool.map(run_grasp, tasks, chunksize=4):
+            results.append(r)
+            done = len(results)
+            if done % step == 0 or done == len(tasks):
+                elapsed = time.time() - start
+                eta = elapsed / done * (len(tasks) - done)
+                print(
+                    f"  {done}/{len(tasks)} runs ({100 * done / len(tasks):.0f}%) "
+                    f"elapsed {timedelta(seconds=round(elapsed))} "
+                    f"eta {timedelta(seconds=round(eta))}",
+                    flush=True,
+                )
 
     best_energy = {}
     for (path, _, _, _, _), r in zip(tasks, results):

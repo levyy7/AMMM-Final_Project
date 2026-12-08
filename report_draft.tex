@@ -1,0 +1,434 @@
+\documentclass[a4paper, 10pt]{article}
+\usepackage[utf8]{inputenc} % Change according to your file encoding
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{amsmath} % For math formulas
+\usepackage{amssymb} % For math symbols
+\usepackage{amsthm}
+\usepackage{geometry} % To adjust margins
+\usepackage{hyperref} % For clickable links
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumerate}
+\usepackage{csvsimple}
+\usepackage{booktabs}
+\usepackage{comment}
+
+\newcommand{\wrt}{w.r.t.\ }
+
+% Adjust margins for a cleaner look
+\geometry{
+ a4paper,
+ total={170mm,257mm},
+ left=20mm,
+ top=20mm,
+}
+
+\setlength\parindent{0pt}
+\setlength{\parskip}{0.2em}
+
+
+\newtheorem{claim}{Claim}
+
+% --- Document Information ---
+\title{Algorithmic Methods for Mathematical Models \\[1ex]
+    \large Final Project}
+\author{
+  \textbf{Miroslav Nikolaev} \and
+  \textbf{Eneko Sabaté Iturgaiz}
+}
+\date{\normalsize\today}
+
+
+% --- Begin Document ---
+\begin{document}
+
+\maketitle
+
+\section{Problem Statement}
+
+We present the \emph{Manufacturing Plan Problem}, where a high-precision machine must be scheduled over a finite horizon so that a minimum profit is reached at the lowest possible energy cost, while respecting minimum and maximum continuous-run durations that limit wear and overheating.
+
+Our pronlem considers $N$ discrete time periods, indexed by $i \in \{1,\dots,N\}$. In each time period, the machine is either ON or OFF. We assume that the machine is OFF before period $1$ and that will remain OFF after period $N$. A \emph{run} is a maximal block of consecutive ON periods, and its length is the number of periods it contains.
+
+\paragraph{Input data.} The instance is given by the integers $N$, $L$, $U$, $T$ and the vectors $P, E \in \mathbb{Z}_{\ge 0}^N$, where $P_i$ and $E_i$ are the profit and the energy consumption when the machine is ON in period $i$. We assume $1 \le L \le U \le N$ and $T \ge 0$.
+
+\paragraph{Solution representation.} We encode the solution as a set of $k\geq0$ intervals (\emph{i.e.}, runs)
+
+\[
+    S = \big((a_1,b_1),\dots,(a_k,b_k)\big), \qquad 1 \le a_j \le b_j \le N,
+\]
+where the pair $(a_j,b_j)$ means that the machine is ON from period $a_j$ to period $b_j$, both included. Blocks are sorted and do not overlap, and since each block is a maximal run, consecutive blocks are separated by at least one OFF period.
+
+
+\paragraph{Feasibility.} A solution $S$ is \emph{feasible} if it satisfies:
+\begin{enumerate}[(i)]
+    \item \textbf{Minimum run length:} every run has length at least $L$.
+    \item \textbf{Maximum run length:} every run has length at most $U$.
+    \item \textbf{Profit threshold:} $\displaystyle\sum_{j=1}^{k}\sum_{i=a_j}^{b_j} P_i \;\ge\; T$.
+\end{enumerate}
+The boundary conditions are enforced by $1 \le a_j \le b_j \le N$.
+
+\paragraph{Objective.} Among all feasible solutions, find one that minimizes the total energy consumption
+\[
+    \sum_{j=1}^{k}\sum_{i=a_j}^{b_j} E_i .
+\]
+The problem is infeasible when no solution satisfies (i)--(iii).
+
+
+\section{Methodology} \label{sec:methods}
+We propose several methods to find good solutions to the \emph{Plant Manufacturing Problem}.
+Section~\ref{sec:cplex} presents an \emph{exact} method: an integer linear program solved with CPLEX, which
+returns a provably optimal solution but may scale poorly. Section~\ref{sec:greedy} describes a fast
+\emph{constructive heuristic} with no optimality guarantee. Section~\ref{sec:ls} presents a \emph{local search},
+an improvement heuristic that moves to better neighboring solutions until a local optimum. Section~\ref{sec:grasp}
+introduces \emph{GRASP}, a \emph{metaheuristic} that combines a randomized greedy construction with the local
+search in a multi-start scheme.
+
+\subsection{CPLEX}\label{sec:cplex}
+
+We formulate the problem as a binary integer linear program.
+
+\paragraph{Decision variables.}
+Modelling the block representation $(a_j,b_j)$ directly is inconvenient because the number of runs $k$ is unknown. We therefore shift to a binary representation where for each time frame $i\in1..N$ we encode if the machine is active or not, making it efficient and linear:
+
+\begin{equation}
+A_i =
+\begin{cases}
+1 & \text{if the machine is ON in period } i,\\
+0 & \text{otherwise,}
+\end{cases}
+\qquad i=1,\dots,N.
+\end{equation}
+
+We found useful to encode the beggining of a run as an additional auxiliary variable for the \emph{minimum run length} condition. Thus, we add an auxiliary binary variable that marks the start of a run:
+
+\begin{equation}
+S_i =
+\begin{cases}
+1 & \text{if a run starts in period } i \;(A_i=1 \text{ and } A_{i-1}=0),\\
+0 & \text{otherwise,}
+\end{cases}
+\qquad i=1,\dots,N, \quad A_0=0.
+\end{equation}
+
+At the end, a process converts the decisions $A$ to the required block output format: scanning $i=1,\dots,N$, each run starts at a period $a_j$ with $A_{a_j}=1$ and $A_{a_j-1}=0$, and ends at the last $b_j$ such that $A_i=1$ for all $a_j\le i\le b_j$ and $A_{b_j+1}=0$ (taking $A_{N+1}=0$).
+
+\paragraph{Model.}
+\begin{align}
+\min\quad & \sum_{i=1}^{N} E_i\, A_i \label{eq:obj}\\
+\text{s.t.}\quad
+& S_1 = A_1, \label{eq:s1}\\
+& S_i \ge A_i - A_{i-1}, && i=2,\dots,N, \label{eq:s}\\
+& S_i = 0, && i=N-L+2,\dots,N, \label{eq:minend}\\
+& \sum_{i=1}^{N} P_i\, A_i \ge T, \label{eq:profit}\\
+& L\, S_i \le \sum_{j=i}^{i+L-1} A_j, && i=1,\dots,N-L+1, \label{eq:min}\\
+& \sum_{j=i}^{i+U} A_j \le U, && i=1,\dots,N-U, \label{eq:max}\\
+& A_i,\, S_i \in \{0,1\}, && i=1,\dots,N. \label{eq:dom}
+\end{align}
+
+\paragraph{Modelling decisions.}
+\emph{Definition of $S_i$~\eqref{eq:s1}--\eqref{eq:s}--\eqref{eq:minend}.} $S$ depends only on $A$, and thus we define it by construction. Equation~\eqref{eq:s} is just the formulation in integer terms of $S_i$. Since the machine is OFF before period $1$ $A_0=0$, we have by equation~\eqref{eq:s} that $S_1 \geq A_1 - A_0 = S_1 \geq A_1$, and because both are binary variables equation~\eqref{eq:s1} holds. Additionally, a run cannot start in the last $L-1$ periods, since it is assumed that the machine is OFF after $N$ nd the run could not reach length $L$~\eqref{eq:minend}.
+
+\emph{Minimum length~\eqref{eq:min}.} If $S_i=1$, then $L\le\sum_{j=i}^{i+L-1}A_j\le L$ forces the $L$ periods
+from $i$ to be ON. If $S_i=0$, the constraint is inactive. The coefficient $L$ is the tightest valid big-$M$.
+
+
+\emph{Maximum length~\eqref{eq:max}.} A run longer than $U$ contains $U+1$ consecutive ON periods, so it suffices
+that every window of $U+1$ periods has at most $U$ ON periods. No auxiliary variables are needed.
+
+\emph{Profit and objective.} \eqref{eq:profit} is condition (iii) and \eqref{eq:obj} is the total energy,
+both linear in $A$.
+
+\paragraph{Remarks.} The model has $2N$ binary variables and $O(N)$ constraints. If $T=0$, $A=0$ is optimal;
+the instance is infeasible if and only if the model is.
+
+\subsection{Greedy}\label{sec:greedy}
+
+For a block we write $P(a,b)=\sum_{i=a}^{b}P_i$ and $E(a,b)=\sum_{i=a}^{b}E_i$, and for a solution $P(S)=\sum_j P(a_j,b_j)$ and $E(S)=\sum_j E(a_j,b_j)$. With prefix sums, $P(a,b)$ and $E(a,b)$ are computed in $O(1)$.
+
+The greedy heuristic builds a solution one block at a time. The \emph{candidates} are all blocks that respect the length limits,
+\[
+C = \{(a,b) : 1 \le a \le b \le N,\ L \le b-a+1 \le U\}, \qquad |C| = O\big(N(U-L+1)\big).
+\]
+A candidate is \emph{compatible} with the current partial solution $S$ if it leaves at least one OFF period between itself and every block of $S$, \emph{i.e.}, $a > b_j + 1$ or $b < a_j - 1$ for every $(a_j,b_j)\in S$. Otherwise two blocks would overlap or merge into one longer run, which could violate the maximum length.
+
+\paragraph{Greedy function.} Let $p=P(S)$ be the profit collected so far and $\mathit{need}=T-p$ the profit still missing. The cost of a compatible candidate is the energy it spends per unit of \emph{useful} profit:
+\[
+q(a,b) = \frac{E(a,b)}{\min\big(P(a,b),\ \mathit{need}\big)} .
+\]
+Candidates with $P(a,b)=0$ are discarded, since they cannot help to reach $T$. Capping the profit at $\mathit{need}$ means that profit beyond the threshold is not rewarded: among the blocks that complete the threshold, the cheapest in energy is preferred.
+
+\paragraph{Look-ahead.} A cheap block can make the threshold unreachable, for example by blocking the periods with the highest profit. Before accepting a candidate $c$, we therefore check that $T$ can still be reached:
+\[
+p + P(c) + \textsc{FreeProfit}(S\cup\{c\}) \ \ge\ T,
+\]
+where $\textsc{FreeProfit}(S)$ marks every period inside a block of $S$ or next to one as unavailable, and sums the profit of every maximal stretch of available periods of length at least $L$. Since $P_i\ge0$, this is an \emph{upper bound} on the profit that can still be added: it ignores the maximum length $U$ and the OFF periods needed to split a long stretch into several runs. The check is therefore necessary but not sufficient, and the construction can still reach a dead end in which no candidate passes it. In that case it fails without returning a solution.
+
+Algorithm~\ref{alg:greedy} shows the construction. It already includes the randomization used by GRASP (Section~\ref{sec:grasp}); the plain greedy heuristic corresponds to $\alpha=0$, where candidates are simply tried in increasing order of $q$.
+
+\begin{algorithm}[ht]
+\caption{Greedy construction with randomization parameter $\alpha$}
+\label{alg:greedy}
+\begin{algorithmic}[1]
+\Require instance $(N,L,U,T,P,E)$, $\alpha\in[0,1]$
+\State $S \gets \emptyset$, \quad $p \gets 0$
+\While{$p < T$}
+    \State $C' \gets \{c \in C : c \text{ compatible with } S,\ P(c) > 0\}$
+    \If{$C' = \emptyset$}
+        \State \Return \textsc{Fail}
+    \EndIf
+    \State compute $q(c)$ for every $c \in C'$, with $\mathit{need} = T - p$
+    \If{$\alpha = 0$}
+        \State $\mathit{order} \gets C'$ sorted by increasing $q$
+    \Else
+        \State $\mathit{RCL} \gets \{c \in C' : q(c) \le q_{\min} + \alpha\,(q_{\max}-q_{\min})\}$
+        \State $\mathit{order} \gets \mathit{RCL}$ in random order, followed by $C'$ sorted by increasing $q$
+    \EndIf
+    \State $c \gets$ first candidate in $\mathit{order}$ with $p + P(c) + \textsc{FreeProfit}(S\cup\{c\}) \ge T$
+    \If{no such $c$ exists}
+        \State \Return \textsc{Fail}
+    \EndIf
+    \State $S \gets S \cup \{c\}$, \quad $p \gets p + P(c)$
+\EndWhile
+\State \Return $S$ sorted by start period
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Cost.} Each iteration evaluates all candidates against the $k$ blocks of $S$ in $O(|C|\,k)$, sorts them in $O(|C|\log|C|)$, and spends $O(N)$ on the look-ahead of every candidate it tries (usually the first one passes). Since every block takes at least $L+1$ periods including its separator, there are at most $\lceil N/(L+1)\rceil$ iterations.
+
+\subsection{Local Search}\label{sec:ls}
+
+The local search starts from a feasible solution and repeatedly replaces it with the best feasible solution of its neighbourhood, until no neighbour has lower energy (\emph{best improvement}).
+
+\paragraph{Neighbourhood.} Let $S=((a_1,b_1),\dots,(a_k,b_k))$ be sorted. A move removes either one block $i$ or two consecutive blocks $i,i+1$, which frees the gap between the remaining neighbours. Keeping one OFF period of margin on each side, the free gap is $[\mathit{lo},\mathit{hi}]$ with
+\[
+\mathit{lo} = \begin{cases} b_{i-1}+2 & i>1\\ 1 & i=1\end{cases}, \qquad
+\mathit{hi} = \begin{cases} a_{j+1}-2 & j<k\\ N & j=k\end{cases},
+\]
+where $j\in\{i,i+1\}$ is the last removed block. The move then either leaves the gap empty, if the remaining blocks already reach $T$, or inserts the single block inside the gap with the lowest energy among those of valid length that restore $P(S)\ge T$. These moves can shift, resize or drop one block, and merge two neighbouring blocks into one or drop both. Every neighbour is feasible by construction, so the search never leaves the feasible region.
+
+\begin{algorithm}[ht]
+\caption{Local search (best improvement)}
+\label{alg:ls}
+\begin{algorithmic}[1]
+\Require feasible solution $S=((a_1,b_1),\dots,(a_k,b_k))$, sorted
+\Repeat
+    \State $S^\ast \gets S$
+    \For{$i = 1,\dots,k$ \textbf{and} $j \in \{i, i+1\}$ with $j \le k$}
+        \State $S' \gets S$ without blocks $i,\dots,j$; \quad $[\mathit{lo},\mathit{hi}] \gets$ free gap they leave
+        \If{$P(S') \ge T$ \textbf{and} $E(S') < E(S^\ast)$}
+            \State $S^\ast \gets S'$
+        \EndIf
+        \State $c \gets \arg\min\{E(c) : c=(a,b),\ \mathit{lo}\le a,\ b\le \mathit{hi},\ L \le b-a+1 \le U,\ P(S')+P(c)\ge T\}$
+        \If{$c$ exists \textbf{and} $E(S')+E(c) < E(S^\ast)$}
+            \State $S^\ast \gets S' \cup \{c\}$
+        \EndIf
+    \EndFor
+    \State $\mathit{improved} \gets E(S^\ast) < E(S)$; \quad $S \gets S^\ast$
+\Until{\textbf{not} $\mathit{improved}$}
+\State \Return $S$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Cost and termination.} The neighbourhood has $O(k)$ moves, and the best block for a gap is found by scanning all valid blocks inside it with prefix sums, in $O(N(U-L+1))$. One pass therefore costs $O(k\,N(U-L+1))$. The energy is a non-negative integer and strictly decreases at every accepted move, so the search terminates.
+
+\paragraph{Limitations.} No move increases the number of blocks, and the search needs a feasible starting point: it cannot repair a failed construction. Greedy followed by local search therefore fails on exactly the same instances as greedy alone.
+
+\subsection{GRASP}\label{sec:grasp}
+
+GRASP repeats two phases: a randomized greedy construction and the local search of Section~\ref{sec:ls}, and returns the best solution found (Algorithm~\ref{alg:grasp}).
+
+\paragraph{Randomized construction.} Instead of always taking the cheapest candidate, the construction of Algorithm~\ref{alg:greedy} builds a \emph{restricted candidate list} (RCL) with all compatible candidates whose cost is within a fraction $\alpha$ of the range of costs,
+\[
+\mathit{RCL} = \{c \in C' : q(c) \le q_{\min} + \alpha\,(q_{\max}-q_{\min})\},
+\]
+and tries them in random order. With $\alpha=0$ only the cheapest candidates enter the RCL and the construction is the deterministic greedy; with $\alpha=1$ every candidate enters and the choice is uniformly random. If no RCL candidate passes the look-ahead, the remaining candidates are tried in greedy order, so randomization never makes the construction fail where the greedy order would succeed at that step.
+
+Randomization serves two purposes: different iterations start the local search from different solutions, and a construction that reaches a dead end in one iteration may follow a different path in the next one.
+
+\begin{algorithm}[ht]
+\caption{GRASP}
+\label{alg:grasp}
+\begin{algorithmic}[1]
+\Require instance, $\alpha \in [0,1]$, maximum number of iterations $I$, time limit $t_{\max}$, random seed
+\State $S^\ast \gets$ none
+\For{$it = 1,\dots,I$ \textbf{while} the elapsed time is below $t_{\max}$}
+    \State $S \gets$ \textsc{GreedyConstruction}$(\alpha)$ \Comment{Algorithm~\ref{alg:greedy}}
+    \If{$S = \textsc{Fail}$}
+        \State \textbf{continue}
+    \EndIf
+    \State $S \gets$ \textsc{LocalSearch}$(S)$ \Comment{Algorithm~\ref{alg:ls}}
+    \If{$S^\ast$ is none \textbf{or} $E(S) < E(S^\ast)$}
+        \State $S^\ast \gets S$
+    \EndIf
+\EndFor
+\State \Return $S^\ast$ \Comment{\textsc{Fail} if every construction failed}
+\end{algorithmic}
+\end{algorithm}
+
+In all our experiments $I=100$ and $t_{\max}=60$\,s; the time limit was never reached (the slowest run took about 1\,s). The seed makes every run reproducible.
+
+
+\section{Experimentation}
+\label{sec:experimentation}
+
+We compare the methods presented in Section~\ref{sec:methods} (greedy construction, greedy followed by local search, GRASP, and the CPLEX ILP model) in terms of solution quality and efficiency. For each instance and method we record the energy and profit of the solution, the running time, and whether a feasible solution was found. Every solution is verified with an independent checker before it is accepted. Quality is reported as the relative gap to the best energy known for the instance, and failures (no feasible solution found) are reported separately as a rate instead of being mixed into the gaps.
+
+Greedy, local search and CPLEX are deterministic, so they are run once per instance. GRASP is randomized, so it is run with 25 different seeds per instance and its results are averaged over the seeds of each instance before being compared across instances (we also store the deviation per seed). Each GRASP run performs 100 iterations. Its only parameter, the greedy randomization factor $\alpha$, is tuned beforehand on a separate dataset (Section~\ref{sec:alpha-tuning}), so that the final comparison is performed on instances not used for any design decision.
+
+\subsection{Instance Generation}
+
+We generate synthetic instances of our problem to meet the data requirements for our experiments. An instance of size $N$ is built from a seed, which makes every instance reproducible, as follows:
+
+\begin{itemize}
+    \item The maximum block length $U$ is drawn uniformly from $\{1,\dots,N\}$, and the minimum block length $L$ uniformly from $\{1,\dots,U\}$.
+    \item The energy consumption $E_i$ of each slot is drawn uniformly from $\{0,\dots,10\}$.
+    \item The profit of each slot is $P_i=\max(0,\operatorname{round}(\mathcal{N}(E_i,2^2)))$. We decided to draw from a Gaussian instead of a uniform distribution because this makes the problem harder~\footnote{If $E_i$ and $P_i$ are not possitively correlated, solving the problem is too easy. Furthermore, it is natural to think that in real life scenarios both this values would be correlated.}.
+    \item The maximum attainable profit $P_{\max}$ is computed exactly with an exact algorithm. The profit threshold is then drawn uniformly from $T\in[\lceil \beta\,P_{\max}\rceil, P_{\max}]$. We chose $\beta=0.75$ to make the problem harder and avoid instances where the minimum profit is so low that the solution consists of only one block.
+\end{itemize}
+
+Since $T\le P_{\max}$, every generated instance is feasible by construction, so any failure of a method is a failure of the method and not of the instance.
+
+We use two disjoint synthetic datasets. The \emph{validation} dataset, used only for tuning $\alpha$, contains 10 instances for each size $N\in\{10,20,40,60,80,100\}$, 60 in total. The \emph{test} dataset, used for the method comparison, contains 25 instances for each size $N=1,2,\dots,100$, 2500 in total, which lets us study how each method scales with $N$.
+
+\section{Results}
+
+\subsection{$\alpha$-tuning}
+\label{sec:alpha-tuning}
+
+The tune the parameter $\alpha\in[0,1]$ to adjust how greedy the GRASP construction is. At $\alpha=0$ the construction is purely greedy, and as $\alpha$ grows the restricted candidate list admits worse candidates until, at $\alpha=1$ the construction is purely random (always mantaining feasibility). We evaluated $\alpha\in\{0,0.05,\dots,1\}$ on the validation dataset, running each (instance, $\alpha$) pair with 30 seeds and 100 iterations.
+
+The gap of a run is the relative difference between its energy and the best energy found for that instance by any $\alpha$ and seed. Gaps are averaged only over the (instance, seed) pairs that every $\alpha$ solved, so all values of $\alpha$ are compared on exactly the same runs, first over the seeds of each instance and then over the instances. We select the $\alpha$ with the lowest mean gap among those whose failure rate is within two percentage points of the lowest one.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figs/alpha_tuning.png}
+    \caption{Mean gap of GRASP as a function of $\alpha$ on the validation instances. The highlighted point is the selected value, $\alpha=0.25$.}
+    \label{fig:alpha-tuning}
+\end{figure}
+
+Figure~\ref{fig:alpha-tuning} shows two clearly different regimes:
+
+\begin{itemize}
+    \item \textbf{$\alpha<0.15$: strong improvement.} The mean gap falls from about 2.9\% at $\alpha=0$ to about 0.8\% at $\alpha=0.15$. The purely greedy construction is deterministic, so its 100 iterations all produce the same solution, and it gets no benefit from restarting. It also fails to find any feasible solution on about 15\% of the runs, since a greedy choice can lead to a dead end that no later choice can repair. Even a small amount of randomization removes most of these failures and lets local search start from different points.
+    \item \textbf{$\alpha\ge0.15$: convergence.} The mean gap stays between about 0.65\% and 0.8\%, and failures drop to around 1--2\%. The small oscillations in this range are not monotone and are of the same size as the statistical margin, so they should be read as noise and not as structure. The lowest mean gap is at $\alpha=0.25$ (about 0.65\%), which is the value we select, but all the values of $\alpha$ from 0.2 to 1 are tied with it under the paired criterion.
+\end{itemize}
+
+From these results we can see how randomization is necessary, and $\alpha=0.25$ is the best choice regarding mean gap. However, from $\alpha\ge0.15$ the choice of alpha seems to not matter that much, the difference in mean gap is not that significant. What is even more interesting is how well $\alpha=1$ performs, showcasing that a random construction is nearly as good as a greedy/random mix. This suggests that most of the quality comes from the local search and restarts rather than from the greedy algorithm. Thus, the chosen alpha is not that significant if $\alpha\geq 0.15$.
+
+Finally, note that these gaps are measured against the best solution found by GRASP itself on the validation set, not against the optimum, so they measure the differences between values of $\alpha$ but not the absolute quality of the heuristic. That comparison is made against CPLEX on the test dataset.
+
+\subsection{Method Comparison}
+\label{sec:comparison}
+
+We ran the four methods on the 2500 test instances, with GRASP using $\alpha=0.25$, 100 iterations and 25 seeds per instance. CPLEX found a provably optimal solution for every instance, so the gap of a method on an instance is $\big(E(S)-E^\ast\big)/\max(E^\ast,1)$, where $E^\ast$ is the CPLEX optimum. Gaps are averaged over the 2073 instances solved by every method (for GRASP, by at least one seed), so all methods are compared on the same instances. Table~\ref{tab:comparison} summarizes the results.
+
+\begin{table}[ht]
+    \centering
+    \begin{tabular}{lrrrrr}
+        \toprule
+        Method & No solution & Mean gap & Optimal & Mean time & Max time \\
+        \midrule
+        Greedy        & 17.1\% & 3.40\% & 34.4\%  & 0.7\,ms & 0.01\,s \\
+        Greedy + LS   & 17.1\% & 1.85\% & 40.8\%  & 0.8\,ms & 0.01\,s \\
+        GRASP         & 3.7\%  & 0.49\% & 67.1\%  & 62\,ms  & 1.03\,s \\
+        CPLEX         & 0\%    & 0\%    & 100\%   & 28\,ms  & 0.42\,s \\
+        \bottomrule
+    \end{tabular}
+    \caption{Results on the 2500 test instances. \emph{No solution}: share of runs without a feasible solution. \emph{Mean gap}: relative gap to the optimum, on the 2073 instances solved by every method. \emph{Optimal}: share of runs that reached the optimum, over all instances (runs without a solution count as not optimal). For GRASP, every value is first averaged over the 25 seeds of each instance.}
+    \label{tab:comparison}
+\end{table}
+
+\begin{figure}[ht]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/quality_gap.png}
+        \caption{Mean gap to the optimum.}
+        \label{fig:quality-gap}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/failure_rate.png}
+        \caption{Share of runs without a feasible solution. The Greedy curve is hidden behind the Greedy + LS one, since both are identical.}
+        \label{fig:failure-rate}
+    \end{subfigure}
+    \caption{Solution quality as a function of the instance size. Each point groups 5 consecutive sizes.}
+    \label{fig:quality}
+\end{figure}
+
+\paragraph{Feasibility.} The greedy construction fails on 17.1\% of the instances (Figure~\ref{fig:failure-rate}). As discussed in Section~\ref{sec:greedy}, its look-ahead is only an upper bound on the profit that can still be collected, so with a tight threshold a greedy choice can make $T$ unreachable without being detected. The local search cannot repair these failures: it starts from the greedy solution, so when greedy finds none, there is nothing to improve, and Greedy + LS fails on exactly the same instances. This is why only one of the two curves is visible in Figure~\ref{fig:failure-rate}: the Greedy curve lies exactly under the Greedy + LS one. GRASP reduces the failure rate to 3.7\%: it finds a solution in at least one seed for 84\% of the instances on which greedy fails, and all 25 seeds fail on only 2.8\% of the instances.
+
+\paragraph{Quality.} Greedy reaches the optimum on 34.4\% of all instances (Table~\ref{tab:comparison}); since it fails on 17.1\% of them, this means that on the instances where it does find a solution it is optimal in 41.5\% of the cases. Its mean gap is 3.40\%. The local search improves the greedy solution on 31.7\% of the instances and almost halves the gap, to 1.85\%, at a negligible extra cost. GRASP reduces the gap to 0.49\% and reaches the optimum in 67\% of its runs; on 77\% of the instances at least one of the 25 seeds finds the optimum. Figure~\ref{fig:quality-gap} shows that the gap of GRASP grows slowly with the size, from 0.27\% for $N\le20$ to 0.70\% for $N>80$, while greedy and local search stay around 3--4\% and 2\% respectively.
+
+\paragraph{Efficiency.} Table~\ref{tab:size} and Figure~\ref{fig:time} show how the running times scale with $N$. Greedy and local search take at most a few milliseconds. GRASP repeats construction and local search 100 times, so it costs roughly two orders of magnitude more, and its mean time grows from 6\,ms for $N\le20$ to 154\,ms for $N>80$. The time of CPLEX includes starting \texttt{oplrun}, which dominates for small instances, and grows only from about 16\,ms to 45\,ms. As a consequence, CPLEX is faster than GRASP on average for almost every size from $N\approx30$ on, while also guaranteeing optimality.
+
+\paragraph{Why CPLEX is faster than GRASP.} This result may seem counter-intuitive, since heuristics are usually chosen precisely because they are faster than an exact solver. It is explained by two facts. First, a single GRASP iteration is in fact much cheaper than CPLEX: 62\,ms for 100 iterations means about 0.6\,ms per iteration, roughly 45 times less than the 28\,ms of CPLEX. The total cost of GRASP comes from always running a fixed number of 100 iterations, even when the best solution was found early, and from our straightforward Python implementation, while CPLEX is a highly optimized solver. Second, the ILP is small ($2N$ binary variables and $O(N)$ constraints), and for $N\le100$ CPLEX solves it with little effort. The running time of branch-and-bound is not polynomially bounded in general, so we expect this advantage to shrink or disappear on much larger instances, where the cost of GRASP grows only polynomially with $N$.
+
+\begin{table}[ht]
+    \centering
+    \begin{tabular}{l rr rrr rrrr}
+        \toprule
+        & \multicolumn{2}{c}{No solution} & \multicolumn{3}{c}{Mean gap} & \multicolumn{4}{c}{Mean time (ms)} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-6} \cmidrule(lr){7-10}
+        $N$ & Greedy & GRASP & Greedy & LS & GRASP & Greedy & LS & GRASP & CPLEX \\
+        \midrule
+        1--20   & 11.8\% & 4.6\% & 2.40\% & 1.14\% & 0.27\% & $<$0.1 & $<$0.1 & 6.2   & 22.9 \\
+        21--40  & 20.4\% & 3.0\% & 3.82\% & 2.20\% & 0.35\% & 0.1    & 0.1    & 17.5  & 16.2 \\
+        41--60  & 18.0\% & 4.7\% & 3.76\% & 2.14\% & 0.54\% & 0.5    & 0.5    & 44.8  & 22.5 \\
+        61--80  & 19.4\% & 3.3\% & 3.82\% & 1.90\% & 0.58\% & 1.1    & 1.2    & 89.9  & 33.2 \\
+        81--100 & 15.8\% & 3.0\% & 3.30\% & 1.95\% & 0.70\% & 2.0    & 2.2    & 153.7 & 45.3 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Results by instance size. Greedy + LS has the same failure rate as greedy. Times are recorded with a resolution of 1\,ms, so the smallest values are averages of mostly zero measurements.}
+    \label{tab:size}
+\end{table}
+
+\begin{figure}[ht]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/time_scaling.png}
+        \caption{Mean running time (log scale).}
+        \label{fig:time-scaling}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/quality_vs_time.png}
+        \caption{Mean gap against mean time; small points are size groups, large points the overall mean.}
+        \label{fig:quality-vs-time}
+    \end{subfigure}
+    \caption{Efficiency of the methods. Times below the 1\,ms resolution are drawn at 0.5\,ms.}
+    \label{fig:time}
+\end{figure}
+
+Figure~\ref{fig:quality-vs-time} summarizes the trade-off: greedy and local search are the fastest but the least reliable, GRASP is much better at a moderate cost, and CPLEX is both exact and, for these sizes, faster than GRASP.
+
+\section{Conclusions \& Future Work}
+
+We solved the problem with an exact ILP model and three heuristics of increasing strength, and compared them on 2500 synthetic instances with up to 100 periods. Our main conclusions are:
+
+\begin{itemize}
+    \item \textbf{CPLEX} solved every test instance to optimality, in 28\,ms on average and at most 0.42\,s. For instances of this size, the exact model is the best choice.
+    \item \textbf{Greedy} is the fastest method, but with a tight profit threshold its optimistic look-ahead leads to dead ends on 17\% of the instances, and its solutions are on average 3.4\% above the optimum.
+    \item \textbf{Local search} almost halves the greedy gap (from 3.40\% to 1.85\%) at a negligible cost, but it cannot repair a failed construction.
+    \item \textbf{GRASP} reduces the failures from 17\% to 3.7\% and the gap to 0.49\%, and reaches the optimum in two thirds of its runs. Its cost is about a hundred times that of greedy plus local search, which makes it slower than CPLEX from $N\approx30$ on, although a single iteration is much cheaper than a CPLEX run.
+    \item \textbf{Randomization} is essential, but its exact amount is not: every $\alpha\ge0.2$ performs the same within noise, because the RCL quickly contains most candidates and the local search recovers most of the quality. We use $\alpha=0.25$.
+\end{itemize}
+
+\paragraph{Future work.}
+\begin{itemize}
+    \item \emph{Larger instances.} Our test set stops at $N=100$, where CPLEX is still fast. Instances with thousands of periods would show where the exact model stops being practical and the heuristics become the only option.
+    \item \emph{Exact look-ahead.} The maximum profit that can still be collected in the free periods, respecting $L$, $U$ and the separations, can be computed exactly with the same dynamic program we use to generate instances, in $O(NU)$. With this check, the construction would never reach a dead end on a feasible instance, which would remove the failures of greedy and GRASP at a moderate extra cost.
+    \item \emph{Richer neighbourhood.} The local search never adds or splits blocks. Moves that split a block in two, or add a block in a free gap while shrinking another one, could reach solutions that are now out of reach.
+    \item \emph{More efficient GRASP.} GRASP always runs 100 iterations, although each iteration is cheap. An early-stopping rule, for instance stopping after 10 consecutive iterations without improving the best solution, would avoid most of the useless iterations, and a compiled implementation would reduce the cost of each one. Both would make GRASP much more competitive with CPLEX.
+    \item \emph{Equal time budgets.} Comparing GRASP and CPLEX under the same time limit would make the efficiency comparison fairer on larger instances.
+\end{itemize}
+
+
+\end{document}

@@ -25,23 +25,49 @@ ALGOS = {
 
 def plot_alpha_tuning(args):
     df = pd.read_csv(args.alpha_summary)
+    tied = df[df["tied"] & ~df["best"]]
+    other = df[~df["tied"]]
+    best = df[df["best"]]
 
     sns.set_theme(style="whitegrid")
-    fig, ax = plt.subplots(figsize=(10, 5))
-    sns.lineplot(data=df, x="alpha", y="mean_gap", marker="o", color="#4c72b0", ax=ax)
-    sns.scatterplot(
-        data=df[df["best"]],
-        x="alpha",
-        y="mean_gap",
-        s=150,
-        color="#dd8452",
-        edgecolor="white",
-        linewidth=1.5,
-        zorder=3,
-        ax=ax,
+    fig, (ax_gap, ax_fail) = plt.subplots(
+        2,
+        1,
+        figsize=(10, 6.5),
+        sharex=True,
+        gridspec_kw={"height_ratios": [2, 1]},
+        layout="constrained",
     )
-    ax.set(xlabel="Alpha", ylabel="Mean gap")
-    fig.tight_layout()
+
+    # top: mean gap; points coloured by whether they are tied with the best alpha
+    ax_gap.plot(df["alpha"], df["mean_gap"], color="#4c72b0", linewidth=2, zorder=1)
+    for data, color, size, label in (
+        (other, "#9a9a9a", 60, "worse than best"),
+        (tied, "#4c72b0", 60, "tied with best (within noise)"),
+        (best, "#dd8452", 160, f"best (alpha = {best['alpha'].iloc[0]:g})"),
+    ):
+        ax_gap.scatter(
+            data["alpha"],
+            data["mean_gap"],
+            s=size,
+            color=color,
+            edgecolor="white",
+            linewidth=1.5,
+            zorder=3,
+            label=label,
+        )
+    ax_gap.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=1))
+    ax_gap.set(ylabel="Mean gap")
+    ax_gap.set_ylim(bottom=0)
+    ax_gap.legend(frameon=False, loc="upper right")
+
+    # bottom: share of runs without any feasible solution
+    ax_fail.bar(df["alpha"], df["fail_rate"], width=0.035, color="#9a9a9a")
+    ax_fail.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    ax_fail.set(xlabel="Alpha", ylabel="Runs without\nfeasible solution")
+    ax_fail.set_xticks([round(0.1 * i, 1) for i in range(11)])
+
+    fig.align_ylabels((ax_gap, ax_fail))
 
     path = args.out_dir / "alpha_tuning.png"
     fig.savefig(path, dpi=150)
